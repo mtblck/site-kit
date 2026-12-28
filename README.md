@@ -31,8 +31,8 @@ site/
 
 - `stars: { min: 10 }`: writes the repo's star count to `src/stars.json` at build time, once it reaches `min`. Leave that file out of git. The build uses `GITHUB_TOKEN` if it's set.
 - `themes: ['dark']`: for a site with one theme. The checks then skip the theme switch.
-- `verify: { pages, pictures, known }`: `pages(page)` says which pages the checks open, for a site with too many to open them all. `pictures` lists selectors axe skips: drawings of a screen, whose text is part of the picture. `known: { home: ['rule-id'] }` turns off an axe rule on one page, for a problem in someone else's markup.
-- `minify: ['name.js']`: scripts in `public/` to minify, which Vite would copy as they are.
+- `verify: { pages, pictures, known }`: `pages(page, i, pages)` says which pages the checks open, for a site with too many to open them all. `pictures` lists selectors axe skips: drawings of a screen, whose text is part of the picture. `known: { home: ['rule-id'] }` turns off an axe rule on one page, for a problem in someone else's markup.
+- `minify: ['name.js']`: scripts in `public/` to minify, which Vite would copy as they are. `/*!` comments stay.
 - `vite`: merged into the Vite config.
 
 The build fails if `vercel.json` leaves any page without a Content-Security-Policy that keeps scripts to the site's own, or without `X-Content-Type-Options`, `Referrer-Policy` or `Strict-Transport-Security`.

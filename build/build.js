@@ -24,7 +24,7 @@ function minifyPublic(site) {
   for (const name of site.minify ?? []) {
     const file = join(site.out, name)
     const source = readFileSync(file, 'utf8')
-    const { code, errors } = minifySync(name, source)
+    const { code, errors } = minifySync(name, source, { codegen: { legalComments: 'inline' } })
     if (errors.length) throw new Error(`${name}: ${errors.map((e) => e.message).join('; ')}`)
     writeFileSync(file, code)
     console.log(`  Minified ${name}: ${source.length} to ${code.length} characters.`)

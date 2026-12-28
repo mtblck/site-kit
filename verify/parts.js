@@ -41,25 +41,31 @@ export async function missingPage({ newContext, base, site, ok, fail }) {
 }
 
 /** A copy the browser refuses shows on the button, or in the status line beside it. */
-export async function copyFails({ newContext, base, site, ok, skip, fail }) {
+export async function copyFails({ newContext, base, paths, ok, skip, fail }) {
   const context = await newContext({ viewport: { width: 1280, height: 800 } })
   await context.addInitScript(() =>
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } }),
   )
   const page = await context.newPage()
   let word = null
-  for (const { path } of site.pages) {
+  for (const path of paths) {
     await page.goto(base + path, { waitUntil: 'networkidle' })
     const button = page.locator('button:visible', { hasText: /^Copy$/ }).first()
     if (!(await button.count())) continue
     const handle = await button.elementHandle()
     await handle.click()
-    word = await handle.evaluate((el) => el.parentElement.textContent)
+    // Only what shows: a status line kept for screen readers is a pixel wide.
+    word = await handle.evaluate((el) =>
+      [el, ...el.parentElement.querySelectorAll('[role="status"]')]
+        .filter((part) => part.getBoundingClientRect().width > 1)
+        .map((part) => part.textContent)
+        .join(' '),
+    )
     break
   }
   if (word === null) skip('no Copy button to check')
   else if (word.includes('Copy failed')) ok('a copy that fails says so')
-  else fail("a copy that fails doesn't say so")
+  else fail("a copy that fails doesn't show it")
   await context.close()
 }
 
@@ -79,9 +85,9 @@ export async function themeSwitches({ newContext, base, site, ok, fail }) {
 }
 
 /** The first page with `selector` on it, or null. */
-async function pageWith(selector, context, { base, site }) {
+async function pageWith(selector, context, { base, paths }) {
   const page = await context.newPage()
-  for (const { path } of site.pages) {
+  for (const path of paths) {
     await page.goto(base + path, { waitUntil: 'networkidle' })
     if (await page.locator(selector).count()) return page
   }
@@ -110,7 +116,7 @@ export async function loopPlays(kit) {
     const away = async () => {
       await page.evaluate(() => {
         const top = document.querySelector('figure:has(> video[loop])').getBoundingClientRect().top + scrollY
-        scrollTo(0, top > innerHeight ? 0 : document.body.scrollHeight)
+        scrollTo({ top: top > innerHeight ? 0 : document.body.scrollHeight, behavior: 'instant' })
       })
       await page.waitForTimeout(400)
     }
@@ -119,7 +125,11 @@ export async function loopPlays(kit) {
       await page.waitForTimeout(700)
     }
     await back()
-    if ((await paused()) !== still) problems.push(still ? 'plays by itself with reduced motion' : "doesn't play on screen")
+    if ((await paused()) !== still) {
+      problems.push(still ? 'plays by itself with reduced motion' : "doesn't play on screen")
+      await context.close()
+      continue
+    }
     if (!still) {
       await away()
       if (!(await paused())) problems.push('keeps playing off screen')
