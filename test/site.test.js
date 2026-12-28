@@ -44,6 +44,10 @@ test('a site is built under its path, with its pages rendered and its licenses l
   assert.match(read('skills/index.html'), /"@type":"BreadcrumbList".*<h1>Demo skills<\/h1>/s)
   assert.ok(read('skills/index.html').indexOf('theme.js') < read('skills/index.html').indexOf('stylesheet'))
   assert.match(read('fonts/ibm-plex-mono-LICENSE.txt'), /SIL Open Font License/)
+  const drawing = read('drawing.js')
+  assert.match(drawing, /dataset\.drawing/)
+  assert.doesNotMatch(drawing, /written by hand/)
+  assert.match(drawing, /Demo drawing \| MIT/)
   const licenses = read('third-party-licenses.txt')
   for (const name of ['react', 'react-dom', 'scheduler', 'peepless', '@fontsource/ibm-plex-mono']) assert.match(licenses, new RegExp(`^${name} \\d`, 'm'))
   assert.equal(existsSync(join(site.root, 'node_modules/.site-kit')), false)
@@ -67,6 +71,7 @@ const BREAKS = {
   'a page that names another': [(change) => change('skills/index.html', 'data-page="skills"', 'data-page="home"'), /skills\/index\.html has <body data-page="home">/],
   'a page without its script': [(change) => change('skills/index.html', '<script type="module" src="/src/main.jsx"></script>', ''), /no script of its own/],
   'a page without a component': [(change) => change('src/Pages.jsx', ', skills: Skills', ''), /src\/Pages\.jsx has no component for "skills"/],
+  'a script it is to minify but never added': [(change) => change('site.config.js', "['drawing.js']", "['gone.js']"), /gone\.js/],
   'a site without a not-found page': [(change) => change('src/Pages.jsx', ', 404: Missing', ''), /no component for "404"/],
   'a not-found page with no way back': [(change) => change('src/Missing.jsx', '<Page title="Not found" />', '<h1>Not found</h1>'), /404\.html has no link back/],
   'a picture that was never added': [(change) => change('src/Page.jsx', '<h1>', '<img alt="" srcSet="/skills/demo/x.webp 2x" /><h1>'), /loads \/skills\/demo\/x\.webp, which isn't in the build/],
