@@ -21,6 +21,7 @@ import { start, track as send } from 'peepless'
  * @param {{ base?: string, routes: readonly string[] }} options - Its path, and its page patterns
  */
 export function startCounting(project, { base = '/', routes }) {
+  if (optedOutHereOnly()) return
   start({
     project,
     host: 'mattblack.space',
@@ -30,6 +31,24 @@ export function startCounting(project, { base = '/', routes }) {
     base,
     routes,
   })
+}
+
+/**
+ * Whether this address asks not to be counted (?mb-ignore) in a browser that
+ * can't remember it. peepless keeps the opt-out in localStorage, so with
+ * storage blocked it would count anyway; here the address alone is enough, as
+ * in assets/analytics.js. With storage it is left to peepless, which also
+ * takes the parameter out of the address.
+ */
+export function optedOutHereOnly() {
+  const asked = new URLSearchParams(window.location.search).get('mb-ignore')
+  if (asked === null || asked === 'off') return false
+  try {
+    window.localStorage.setItem('peepless:ignore', '1')
+    return window.localStorage.getItem('peepless:ignore') !== '1'
+  } catch {
+    return true
+  }
 }
 
 /**

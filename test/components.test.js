@@ -36,3 +36,26 @@ test('the theme switch names the theme it switches to', () => {
   assert.match(html(kit.ThemeToggle, { theme: 'dark' }), /aria-label="Use light theme"/)
   assert.match(html(kit.ThemeToggle, { theme: 'light' }), /aria-label="Use dark theme"/)
 })
+
+test('?mb-ignore stops the count even where the browser blocks storage', async () => {
+  const { optedOutHereOnly } = await vite.ssrLoadModule('/components/count.js')
+  const kept = new Map()
+  const works = { setItem: (k, v) => kept.set(k, v), getItem: (k) => kept.get(k) ?? null }
+  const blocked = { get localStorage() { throw new Error('blocked') } }
+  const visit = (search, browser) => {
+    globalThis.window = Object.defineProperties({ location: { search } }, Object.getOwnPropertyDescriptors(browser))
+    return optedOutHereOnly()
+  }
+  try {
+    assert.equal(visit('?mb-ignore', blocked), true)
+    assert.equal(visit('?mb-ignore=off', blocked), false)
+    assert.equal(visit('', blocked), false)
+    // With storage, peepless remembers the opt-out itself.
+    assert.equal(visit('?mb-ignore', { localStorage: works }), false)
+    assert.equal(kept.get('peepless:ignore'), '1')
+    // A browser that drops what is stored.
+    assert.equal(visit('?mb-ignore', { localStorage: { ...works, getItem: () => null } }), true)
+  } finally {
+    delete globalThis.window
+  }
+})
