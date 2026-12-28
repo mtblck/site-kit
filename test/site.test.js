@@ -56,9 +56,10 @@ test('a site is built under its path, with its pages rendered and its licenses l
   assert.equal(page.headers.get('content-security-policy'), "default-src 'self'")
   const missing = await fetch(`${at}/skills/demo/nope`)
   assert.equal(missing.status, 404)
+  assert.equal(missing.headers.get('content-type'), 'text/html')
   const html = await missing.text()
-  assert.match(html, /<title>Not found · Demo<\/title>[^]*noindex[^]*<body data-page="404">[^]*<h1>Not found<\/h1>/)
-  assert.doesNotMatch(html, /canonical|og:|ld\+json/)
+  assert.match(html, /<title>Not found · Demo &amp; co<\/title>[^]*noindex[^]*<body data-page="404">[^]*<h1>Not found<\/h1>/)
+  assert.doesNotMatch(html, /canonical|og:|twitter:|description|ld\+json/)
   server.close()
 })
 
@@ -69,7 +70,10 @@ const BREAKS = {
   'a site without a not-found page': [(change) => change('src/Pages.jsx', ', 404: Missing', ''), /no component for "404"/],
   'a not-found page with no way back': [(change) => change('src/Missing.jsx', '<Page title="Not found" />', '<h1>Not found</h1>'), /404\.html has no link back/],
   'a picture that was never added': [(change) => change('src/Page.jsx', '<h1>', '<img alt="" srcSet="/skills/demo/x.webp 2x" /><h1>'), /loads \/skills\/demo\/x\.webp, which isn't in the build/],
-  'a style its CSP blocks': [(change) => change('src/Page.jsx', '<h1>', '<h1 style={{ top: 0 }}>'), /a style attribute its CSP will block/],
+  'a style its CSP blocks': [(change) => change('src/Skills.jsx', '<Page', '<b style={{ top: 0 }} /> || <Page'), /the "skills" page: a style attribute/],
+  'a style on the not-found page': [(change) => change('src/Missing.jsx', '<Page', '<b style={{ top: 0 }} /> || <Page'), /the "404" page: a style attribute/],
+  'a not-found page with a dead link': [(change) => change('src/Missing.jsx', '<Page', '<a href="/skills/demo/gone/">x</a> || <Page'), /404\.html links to \/skills\/demo\/gone\//],
+  'unknown addresses without the headers': [(change) => change('vercel.json', '"/(.*)"', '"/skills/demo/(skills/)?"'), /no x-content-type-options on \/skills\/demo\/an-unknown-page/],
 }
 for (const [what, [edit, message]] of Object.entries(BREAKS))
   test(`the build fails on ${what}`, async () => {

@@ -1,4 +1,5 @@
 /** Checks on the parts the kit gives every site. A site without the part is passed over, and says so. */
+import { MISSING } from './server.js'
 
 /** The phone menu closes on Escape, on a tap outside and when focus leaves. */
 export async function menuCloses({ newContext, base, site, ok, skip, fail }) {
@@ -32,7 +33,7 @@ export async function menuCloses({ newContext, base, site, ok, skip, fail }) {
 export async function missingPage({ newContext, base, site, ok, fail }) {
   const context = await newContext({ viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
-  const response = await page.goto(`${base}${site.base}no-such-page/`, { waitUntil: 'networkidle' })
+  const response = await page.goto(base + site.base + MISSING, { waitUntil: 'networkidle' })
   if (response.status() !== 404) fail(`an unknown address answers ${response.status()}`)
   else if (!(await page.locator(`main a[href="${site.base}"]:visible`).count())) fail("the not-found page's content has no link to the overview")
   else ok('an unknown address answers 404 with a way back')

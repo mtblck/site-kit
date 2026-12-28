@@ -19,6 +19,9 @@ const TYPES = {
   '.mp4': 'video/mp4',
 }
 
+/** An address no site has, for its not-found page. */
+export const MISSING = 'no-such-page/'
+
 export function serve(site) {
   const blocks = JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')).headers ?? []
   return createServer((req, res) => {

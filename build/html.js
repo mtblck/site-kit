@@ -23,12 +23,15 @@ export function strictStyles(headerBlocks, url) {
  * The overview's built HTML as the site's not-found page, before anything is
  * rendered in it: the same scripts and styles, a head of its own, and no address.
  */
-export function notFoundPage(html, title) {
+export function notFoundPage(html) {
   const page = html
-    .replace(/<title>[^<]*<\/title>/, () => `<title>Not found · ${title}</title>\n    <meta name="robots" content="noindex" />`)
-    .replace(/\s*<(?:link rel="canonical"|meta (?:name="(?:description|twitter:[^"]*)"|property="og:[^"]*"))[^>]*>/g, '')
-    .replace(/data-page="[^"]*"/, `data-page="${NOT_FOUND}"`)
+    // The overview's title opens with the site's name: "Demo: a demo" gives "Not found · Demo".
+    .replace(/<title>([^<:]*)[^<]*<\/title>/, (_, name) => `<title>Not found · ${name.trim()}</title>\n    <meta name="robots" content="noindex" />`)
+    .replace(/\s*<(?:link|meta)\b[^>]*\b(?:rel="canonical"|name="(?:description|twitter:[^"]*)"|property="og:[^"]*")[^>]*>/g, '')
+    .replace(/(<body\b[^>]*\bdata-page=")[^"]*"/, `$1${NOT_FOUND}"`)
   if (!page.includes('content="noindex"') || !page.includes(`data-page="${NOT_FOUND}"`)) throw new Error('index.html needs a <title> and a <body data-page>')
+  const left = page.match(/"(?:canonical|description|og:[^"]*|twitter:[^"]*)"/)
+  if (left) throw new Error(`the not-found page still has the overview's ${left[0]}`)
   return page
 }
 

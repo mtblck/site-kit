@@ -43,16 +43,18 @@ const fileProblems = (urls, base, exists) =>
     return exists(file) ? [] : [`loads ${file}, which isn't in the build`]
   })
 
+const linkProblems = (links, base, exists) =>
+  links
+    .map((link) => link.split(/[?#]/)[0])
+    .filter((page) => page.startsWith(base) && !exists(page))
+    .map((page) => `links to ${page}, which isn't in the build`)
+
 const DATA = /\btype="application\/(?:ld\+)?json"/
 
 /** What's wrong with one built page. `exists` says whether a path under the site's base is in dist/. */
 export function pageProblems(html, { base, key, path }, exists) {
   const { loads, links } = addresses(html)
-  const problems = fileProblems(loads, base, exists)
-  for (const link of links) {
-    const page = link.split(/[?#]/)[0]
-    if (page.startsWith(base) && !exists(page)) problems.push(`links to ${page}, which isn't in the build`)
-  }
+  const problems = [...fileProblems(loads, base, exists), ...linkProblems(links, base, exists)]
 
   const scripts = html.match(/<script\b[^>]*>/g) ?? []
   for (const tag of scripts) if (!/\bsrc=/.test(tag) && !DATA.test(tag)) problems.push(`has an inline script, which the CSP blocks: ${tag}`)
@@ -80,7 +82,7 @@ export function pageProblems(html, { base, key, path }, exists) {
 /** What's wrong with the not-found page: the files it loads and the pages it offers instead. */
 export function notFoundProblems(html, base, exists) {
   const { loads, links } = addresses(html)
-  return [...fileProblems(loads, base, exists), ...(links.includes(base) ? [] : [`has no link back to ${base}`])]
+  return [...fileProblems(loads, base, exists), ...linkProblems(links, base, exists), ...(links.includes(base) ? [] : [`has no link back to ${base}`])]
 }
 
 /** Files a stylesheet loads that won't be there. One with no scheme or leading slash is beside the stylesheet. */
@@ -93,7 +95,7 @@ export const cssProblems = (css, base, exists) =>
 
 const NEEDED = ['x-content-type-options', 'referrer-policy', 'strict-transport-security']
 
-/** What's missing from the site's vercel.json, on any of its pages. */
+/** What's missing from the site's vercel.json, on any of `pages`, the not-found page's address among them. */
 export function hostingProblems(config, pages) {
   const problems = config.outputDirectory === 'dist' ? [] : ['vercel.json needs "outputDirectory": "dist"']
   for (const { path } of pages) {
@@ -119,7 +121,7 @@ export function checkSite(site) {
     ...notFoundProblems(readFileSync(join(site.dist, '404.html'), 'utf8'), site.base, inDist).map((p) => `404.html ${p}`),
     ...site.pages.flatMap((page) => pageProblems(read(page.file), { ...page, base: site.base }, inDist).map((p) => `${page.file} ${p}`)),
     ...styles.flatMap((file) => cssProblems(read(file), site.base, inDist).map((p) => `${file} ${p}`)),
-    ...hostingProblems(JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')), site.pages),
+    ...hostingProblems(JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')), [...site.pages, { path: `${site.base}an-unknown-page` }]),
   ]
   if (problems.length) throw new Error(problems.join('\n  '))
   console.log(`  Checked ${site.pages.length} pages: every file they load is in the build, under ${site.base}.`)
