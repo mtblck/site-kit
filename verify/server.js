@@ -28,7 +28,8 @@ export function serve(site) {
     for (const [key, value] of Object.entries(headersFor(blocks, path))) res.setHeader(key, value)
     if (!extname(file) || !existsSync(file)) {
       res.statusCode = 404
-      return res.end('Not found')
+      res.setHeader('Content-Type', 'text/html')
+      return res.end(readFileSync(join(site.dist, '404.html')))
     }
     res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream')
     const body = readFileSync(file)

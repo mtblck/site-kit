@@ -22,7 +22,7 @@ site/
   skills/index.html
   public/           served as it is
   src/pages.json    [{ "key": "home", "path": "/skills/<slug>/", "label": "Overview" }]
-  src/Pages.jsx     PAGE_COMPONENTS: a component for each key
+  src/Pages.jsx     PAGE_COMPONENTS: a component for each key, and one for '404'
   src/main.jsx      bootSkillSite(slug, pages, PAGE_COMPONENTS)
   verify.js         optional: the site's own browser checks
 ```
@@ -35,10 +35,10 @@ site/
 
 The build fails if `vercel.json` leaves any page without a Content-Security-Policy that keeps scripts to the site's own, or without `X-Content-Type-Options`, `Referrer-Policy` or `Strict-Transport-Security`.
 
-Install it at a tag, so a site changes only when its repo says so:
+Install it at a commit, so a site changes only when its repo says so:
 
 ```
-npm install --save-dev github:mtblck/site-kit#v0.1.0
+npm install --save-dev github:mtblck/site-kit#<commit>
 ```
 
 The build writes to `dist/skills/<slug>/`, the path the site is served at. The portfolio sends that path to the site's own Vercel project with a rewrite.
@@ -47,6 +47,6 @@ The build writes to `dist/skills/<slug>/`, the path the site is served at. The p
 
 ## Working on it
 
-`npm run lint` and `npm test`. To try a change in a site before tagging it, run `npm pack` here and install the file it makes.
+`npm run lint` and `npm test`. To try a change in a site before merging it, run `npm pack` here and install the file it makes.
 
 MIT licensed.

@@ -2,6 +2,9 @@
 import { cspFor } from './headers.js'
 import { AUTHOR, ORIGIN } from './site.js'
 
+/** The key of a site's not-found page in PAGE_COMPONENTS. */
+export const NOT_FOUND = '404'
+
 const EMPTY_ROOT = '<div id="root"></div>'
 
 const jsonLdTag = (data) =>
@@ -14,6 +17,19 @@ const jsonLdTag = (data) =>
 export function strictStyles(headerBlocks, url) {
   const styles = cspFor(headerBlocks, url, 'style-src')
   return styles !== undefined && !styles.includes("'unsafe-inline'")
+}
+
+/**
+ * The overview's built HTML as the site's not-found page, before anything is
+ * rendered in it: the same scripts and styles, a head of its own, and no address.
+ */
+export function notFoundPage(html, title) {
+  const page = html
+    .replace(/<title>[^<]*<\/title>/, () => `<title>Not found · ${title}</title>\n    <meta name="robots" content="noindex" />`)
+    .replace(/\s*<(?:link rel="canonical"|meta (?:name="(?:description|twitter:[^"]*)"|property="og:[^"]*"))[^>]*>/g, '')
+    .replace(/data-page="[^"]*"/, `data-page="${NOT_FOUND}"`)
+  if (!page.includes('content="noindex"') || !page.includes(`data-page="${NOT_FOUND}"`)) throw new Error('index.html needs a <title> and a <body data-page>')
+  return page
 }
 
 /** A built page with its markup in the empty root. `strict` pages may carry no style attribute (strictStyles). */

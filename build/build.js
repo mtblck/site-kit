@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'vite'
 import { checkSite } from './check.js'
-import { fillRoot, pageJsonLd, strictStyles, withJsonLd } from './html.js'
+import { NOT_FOUND, fillRoot, notFoundPage, pageJsonLd, strictStyles, withJsonLd } from './html.js'
 import { buildLicenses } from './licenses.js'
 import { buildStars } from './stars.js'
 import { clientConfig, serverConfig } from './vite.js'
@@ -24,6 +24,9 @@ async function prerender(site) {
   await build(serverConfig(site, out))
   const { render } = await import(`${pathToFileURL(join(out, 'server.js')).href}?${Date.now()}`)
   const headers = JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')).headers ?? []
+  // Read before the overview is filled in. Vercel answers any unknown address with this file.
+  const missing = notFoundPage(readFileSync(join(site.out, 'index.html'), 'utf8'), site.title)
+  writeFileSync(join(site.dist, '404.html'), fillRoot(missing, render(NOT_FOUND), { strict: strictStyles(headers, `${site.base}404`) }))
   for (const page of site.pages) {
     const file = join(site.out, page.file)
     const html = readFileSync(file, 'utf8')
@@ -34,5 +37,5 @@ async function prerender(site) {
     }
   }
   rmSync(out, { recursive: true, force: true })
-  console.log(`  Prerendered ${site.pages.length} pages.`)
+  console.log(`  Prerendered ${site.pages.length} pages and the not-found page.`)
 }

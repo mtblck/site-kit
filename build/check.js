@@ -77,6 +77,12 @@ export function pageProblems(html, { base, key, path }, exists) {
   return problems
 }
 
+/** What's wrong with the not-found page: the files it loads and the pages it offers instead. */
+export function notFoundProblems(html, base, exists) {
+  const { loads, links } = addresses(html)
+  return [...fileProblems(loads, base, exists), ...(links.includes(base) ? [] : [`has no link back to ${base}`])]
+}
+
 /** Files a stylesheet loads that won't be there. One with no scheme or leading slash is beside the stylesheet. */
 export const cssProblems = (css, base, exists) =>
   fileProblems(
@@ -110,6 +116,7 @@ export function checkSite(site) {
     .map(String)
     .filter((file) => file.endsWith('.css'))
   const problems = [
+    ...notFoundProblems(readFileSync(join(site.dist, '404.html'), 'utf8'), site.base, inDist).map((p) => `404.html ${p}`),
     ...site.pages.flatMap((page) => pageProblems(read(page.file), { ...page, base: site.base }, inDist).map((p) => `${page.file} ${p}`)),
     ...styles.flatMap((file) => cssProblems(read(file), site.base, inDist).map((p) => `${file} ${p}`)),
     ...hostingProblems(JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')), site.pages),
