@@ -1,0 +1,32 @@
+/* The theme toggle (ThemeToggle.jsx): a small press, and the new icon turns in. */
+.theme-toggle {
+  transition:
+    color 150ms,
+    background-color 150ms,
+    scale 120ms ease-out;
+}
+/* .theme-toggle in the selector outranks a site's bare `span` rules. */
+.theme-toggle .theme-toggle-icon {
+  display: grid;
+  place-items: center;
+}
+.theme-toggle:active {
+  scale: 0.9;
+}
+.theme-toggle[data-turned] .theme-toggle-icon {
+  animation: theme-toggle-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes theme-toggle-in {
+  from {
+    rotate: -90deg;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle[data-turned] .theme-toggle-icon {
+    animation: none;
+  }
+  .theme-toggle:active {
+    scale: none;
+  }
+}
