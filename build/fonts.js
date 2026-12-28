@@ -8,7 +8,8 @@
  * give the files hashed names, which a page's HTML can't preload.
  *
  * Only the latin and latin-ext subsets are kept. The output is committed: run
- * `site-kit fonts` again after changing a font package.
+ * `site-kit fonts` again after changing a font package. Each package's license
+ * goes in with its files.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -54,6 +55,8 @@ export function buildFonts(site) {
   for (const { pkg, css } of site.fonts ?? []) {
     const dir = join(site.root, 'node_modules', pkg)
     if (!existsSync(join(dir, css))) throw new Error(`${pkg}/${css} isn't installed`)
+    // Committed beside the files, since the OFL asks for its text with every copy.
+    copyFileSync(join(dir, 'LICENSE'), join(out, `${pkg.split('/').at(-1)}-LICENSE.txt`))
     const faces = fontFaces(readFileSync(join(dir, css), 'utf8'))
     if (!faces.length) throw new Error(`${pkg}/${css} has no latin woff2 face`)
     for (const { file, rule } of faces) {

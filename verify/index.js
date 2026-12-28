@@ -14,8 +14,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { AxeBuilder } from '@axe-core/playwright'
 import { chromium } from 'playwright'
-import { copyFails, menuCloses, themeSwitches } from './parts.js'
-import { serve } from './server.js'
+import { copyFails, menuCloses, missingPage, themeSwitches } from './parts.js'
+import { MISSING, serve } from './server.js'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const SIZES = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } }
@@ -24,18 +24,21 @@ const SIZES = { phone: { width: 390, height: 844 }, desktop: { width: 1440, heig
 async function watch(context, site, base, fail) {
   await context.route('**/boards/api/**', (route) => route.fulfill({ status: 204 }))
   context.on('page', (page) => {
-    page.on('console', (m) => m.type() === 'error' && fail(`console on ${page.url()}: ${m.text()}`))
+    // Asked for on purpose, to see the not-found page.
+    const missing = (url) => url.endsWith(`/${MISSING}`)
+    const expected = (m) => m.text().startsWith('Failed to load resource') && missing(m.location().url)
+    page.on('console', (m) => m.type() === 'error' && !expected(m) && fail(`console on ${page.url()}: ${m.text()}`))
     page.on('pageerror', (e) => fail(`error on ${page.url()}: ${e.message}`))
     page.on('request', (request) => {
       const url = new URL(request.url())
       if (url.protocol === 'data:' || url.protocol === 'blob:' || url.pathname.startsWith('/boards/api/')) return
       if (url.origin !== base || !url.pathname.startsWith(site.base)) fail(`${page.url()} loads ${request.url()}, outside ${site.base}`)
     })
-    page.on('response', (r) => r.status() >= 400 && fail(`${page.url()} got a ${r.status()} for ${r.url()}`))
+    page.on('response', (r) => r.status() >= 400 && !missing(r.url()) && fail(`${page.url()} got a ${r.status()} for ${r.url()}`))
   })
 }
 
-async function audit({ newContext, base, site, ok, fail }, theme, size) {
+async function audit({ newContext, base, paths, ok, fail }, theme, size) {
   const context = await newContext({ viewport: SIZES[size], reducedMotion: 'reduce' })
   // Guarded: this also runs on the blank page a tab starts with, which has no storage.
   await context.addInitScript((t) => {
@@ -46,7 +49,7 @@ async function audit({ newContext, base, site, ok, fail }, theme, size) {
     }
   }, theme)
   const page = await context.newPage()
-  for (const { path } of site.pages) {
+  for (const path of paths) {
     await page.goto(base + path, { waitUntil: 'networkidle' })
     const applied = await page.getAttribute('html', 'data-theme')
     if (applied !== theme) fail(`${path} shows the ${applied} theme when ${theme} is chosen`)
@@ -58,10 +61,10 @@ async function audit({ newContext, base, site, ok, fail }, theme, size) {
   await context.close()
 }
 
-async function reflow({ newContext, base, site, ok, fail }) {
+async function reflow({ newContext, base, paths, ok, fail }) {
   const context = await newContext({ viewport: { width: 320, height: 800 } })
   const page = await context.newPage()
-  for (const { path } of site.pages) {
+  for (const path of paths) {
     await page.goto(base + path, { waitUntil: 'networkidle' })
     const wide = await page.evaluate(() => document.documentElement.scrollWidth)
     if (wide > 320) fail(`${path} is ${wide}px wide on a 320px screen`)
@@ -71,7 +74,7 @@ async function reflow({ newContext, base, site, ok, fail }) {
 }
 
 export async function verify(site) {
-  if (!existsSync(join(site.out, 'index.html'))) throw new Error('no dist/: run `site-kit build` first')
+  if (![join(site.out, 'index.html'), join(site.dist, '404.html')].every(existsSync)) throw new Error('no finished build in dist/: run `site-kit build` first')
   const server = serve(site)
   const port = Number(process.env.VERIFY_PORT) || 4174
   await new Promise((done, failed) => server.once('error', failed).listen(port, done))
@@ -86,12 +89,14 @@ export async function verify(site) {
     await watch(context, site, base, fail)
     return context
   }
-  const kit = { browser, newContext, base, site, ok, skip, fail }
+  const paths = [...site.pages.map((p) => p.path), site.base + MISSING]
+  const kit = { paths, browser, newContext, base, site, ok, skip, fail }
   try {
     for (const theme of site.themes ?? ['dark', 'light']) await Promise.all(Object.keys(SIZES).map((size) => audit(kit, theme, size)))
     await reflow(kit)
     await menuCloses(kit)
     await copyFails(kit)
+    await missingPage(kit)
     if (!site.themes) await themeSwitches(kit)
     const own = join(site.root, 'verify.js')
     if (existsSync(own)) await (await import(pathToFileURL(own).href)).default(kit)

@@ -19,6 +19,9 @@ const TYPES = {
   '.mp4': 'video/mp4',
 }
 
+/** An address no site has, for its not-found page. */
+export const MISSING = 'no-such-page/'
+
 export function serve(site) {
   const blocks = JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')).headers ?? []
   return createServer((req, res) => {
@@ -28,7 +31,8 @@ export function serve(site) {
     for (const [key, value] of Object.entries(headersFor(blocks, path))) res.setHeader(key, value)
     if (!extname(file) || !existsSync(file)) {
       res.statusCode = 404
-      return res.end('Not found')
+      res.setHeader('Content-Type', 'text/html')
+      return res.end(readFileSync(join(site.dist, '404.html')))
     }
     res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream')
     const body = readFileSync(file)

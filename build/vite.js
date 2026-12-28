@@ -54,7 +54,7 @@ function serverEntry(site) {
 import { renderToString } from 'react-dom/server'
 import { PAGE_COMPONENTS } from ${JSON.stringify(join(site.root, 'src/Pages.jsx'))}
 export function render(key) {
-  if (!PAGE_COMPONENTS[key]) throw new Error('src/Pages.jsx has no component for it')
+  if (!PAGE_COMPONENTS[key]) throw new Error('src/Pages.jsx has no component for "' + key + '"')
   return renderToString(h(StrictMode, null, h(PAGE_COMPONENTS[key])))
 }`
         : null,

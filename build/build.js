@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'vite'
 import { checkSite } from './check.js'
-import { fillRoot, pageJsonLd, strictStyles, withJsonLd } from './html.js'
+import { NOT_FOUND, fillRoot, notFoundPage, pageJsonLd, strictStyles, withJsonLd } from './html.js'
 import { buildLicenses } from './licenses.js'
 import { buildStars } from './stars.js'
 import { clientConfig, serverConfig } from './vite.js'
@@ -24,15 +24,23 @@ async function prerender(site) {
   await build(serverConfig(site, out))
   const { render } = await import(`${pathToFileURL(join(out, 'server.js')).href}?${Date.now()}`)
   const headers = JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')).headers ?? []
+  const named = (key, make) => {
+    try {
+      return make()
+    } catch (error) {
+      throw new Error(`the "${key}" page: ${error.message}`, { cause: error })
+    }
+  }
+  // Read before the overview is filled in. Vercel answers any unknown address with this file.
+  const missing = notFoundPage(readFileSync(join(site.out, 'index.html'), 'utf8'))
+  const strict = strictStyles(headers, site.base + NOT_FOUND)
+  writeFileSync(join(site.dist, '404.html'), named(NOT_FOUND, () => fillRoot(missing, render(NOT_FOUND), { strict })))
   for (const page of site.pages) {
     const file = join(site.out, page.file)
     const html = readFileSync(file, 'utf8')
-    try {
-      writeFileSync(file, fillRoot(withJsonLd(html, pageJsonLd(site, page, html)), render(page.key), { strict: strictStyles(headers, page.path) }))
-    } catch (error) {
-      throw new Error(`the "${page.key}" page: ${error.message}`, { cause: error })
-    }
+    const strict = strictStyles(headers, page.path)
+    writeFileSync(file, named(page.key, () => fillRoot(withJsonLd(html, pageJsonLd(site, page, html)), render(page.key), { strict })))
   }
   rmSync(out, { recursive: true, force: true })
-  console.log(`  Prerendered ${site.pages.length} pages.`)
+  console.log(`  Prerendered ${site.pages.length} pages and the not-found page.`)
 }

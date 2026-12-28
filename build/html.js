@@ -2,6 +2,9 @@
 import { cspFor } from './headers.js'
 import { AUTHOR, ORIGIN } from './site.js'
 
+/** The key of a site's not-found page in PAGE_COMPONENTS. */
+export const NOT_FOUND = '404'
+
 const EMPTY_ROOT = '<div id="root"></div>'
 
 const jsonLdTag = (data) =>
@@ -14,6 +17,22 @@ const jsonLdTag = (data) =>
 export function strictStyles(headerBlocks, url) {
   const styles = cspFor(headerBlocks, url, 'style-src')
   return styles !== undefined && !styles.includes("'unsafe-inline'")
+}
+
+/**
+ * The overview's built HTML as the site's not-found page, before anything is
+ * rendered in it: the same scripts and styles, a head of its own, and no address.
+ */
+export function notFoundPage(html) {
+  const page = html
+    // The overview's title opens with the site's name: "Demo: a demo" gives "Not found · Demo".
+    .replace(/<title>([^<:]*)[^<]*<\/title>/, (_, name) => `<title>Not found · ${name.trim()}</title>\n    <meta name="robots" content="noindex" />`)
+    .replace(/\s*<(?:link|meta)\b[^>]*\b(?:rel="canonical"|name="(?:description|twitter:[^"]*)"|property="og:[^"]*")[^>]*>/g, '')
+    .replace(/(<body\b[^>]*\bdata-page=")[^"]*"/, `$1${NOT_FOUND}"`)
+  if (!page.includes('content="noindex"') || !page.includes(`data-page="${NOT_FOUND}"`)) throw new Error('index.html needs a <title> and a <body data-page>')
+  const left = page.match(/"(?:canonical|description|og:[^"]*|twitter:[^"]*)"/)
+  if (left) throw new Error(`the not-found page still has the overview's ${left[0]}`)
+  return page
 }
 
 /** A built page with its markup in the empty root. `strict` pages may carry no style attribute (strictStyles). */
