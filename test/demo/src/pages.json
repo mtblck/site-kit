@@ -1,0 +1,4 @@
+[
+  { "key": "home", "path": "/skills/demo/", "label": "Overview" },
+  { "key": "skills", "path": "/skills/demo/skills/", "label": "Skills" }
+]

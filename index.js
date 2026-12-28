@@ -1,6 +1,7 @@
 /** Everything a site's pages import, by name. The build steps and checks run through `site-kit` (bin/site-kit.js). */
 export { AlsoBy } from './components/AlsoBy.jsx'
 export { CommandPanel } from './components/CommandPanel.jsx'
+export { CopyButton } from './components/CopyButton.jsx'
 export { LoopVideo } from './components/LoopVideo.jsx'
 export { PageLinks } from './components/PageLinks.jsx'
 export { ThemeToggle } from './components/ThemeToggle.jsx'

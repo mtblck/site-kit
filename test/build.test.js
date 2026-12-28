@@ -30,45 +30,53 @@ const page = ({ head = '', root = '<main></main>', body = '' } = {}) => `<html><
   <script src="${base}theme.js"></script><script src="${base}analytics.js" defer></script>
   <title>Skills · Demo</title><meta name="description" content="It&#39;s a &quot;demo&quot;" />
   <link rel="canonical" href="https://mattblack.space${base}" /><meta property="og:image" content="https://mattblack.space${base}og.png" />
-  ${head}<script type="module" src="${base}assets/main.js"></script></head><body><div id="root">${root}</div>${body}</body></html>`
-const at = { base, path: base }
+  ${head}<script type="module" src="${base}assets/main.js"></script></head><body data-page="home"><div id="root">${root}</div>${body}</body></html>`
+const at = { base, key: 'home', path: base }
 
 test('a page that keeps to its own path passes, links out included', () => {
   const links = '<a href="/privacy">Privacy</a><a href="https://github.com/x">Source</a><a href="#main">Skip</a>'
   assert.deepEqual(pageProblems(page({ root: links }), at, yes), [])
 })
-test("a file from outside the site's path fails", () => {
-  const problem = (options) => pageProblems(page(options), at, yes).join('\n')
-  assert.match(problem({ head: '<link rel="stylesheet" href="/assets/x.css">' }), /loads \/assets\/x\.css from outside/)
-  assert.match(problem({ root: '<img src="https://example.com/x.png">' }), /loads https:\/\/example\.com/)
-  assert.match(problem({ root: '<video poster="/x.webp"></video>' }), /loads \/x\.webp/)
+const problem = (html, exists = yes) => pageProblems(html, at, exists).join('\n')
+
+test("a file from outside the site's path fails, wherever the page asks for it", () => {
+  assert.match(problem(page({ head: '<link rel="stylesheet" href="/assets/x.css">' })), /loads \/assets\/x\.css from outside/)
+  assert.match(problem(page({ root: '<img src="https://example.com/x.png">' })), /loads https:\/\/example\.com/)
+  assert.match(problem(page({ root: '<video poster="/x.webp"></video>' })), /loads \/x\.webp/)
+  assert.match(problem(page({ root: `<img srcSet="${base}a.webp 640w, /b.webp 800w">` })), /^loads \/b\.webp from outside/)
+  assert.match(problem(page({ root: '<p style="background:url(&quot;/y.png&quot;)">x</p>' })), /loads \/y\.png/)
 })
-test('so do a dead link, an inline script, a missing script, an empty page and a wrong address', () => {
-  const missing = (path) => !path.endsWith('gone/')
-  assert.match(pageProblems(page({ root: `<a href="${base}gone/#x">x</a>` }), at, missing).join(), /gone\/, which isn't in the build/)
-  assert.match(pageProblems(page({ body: '<script>1</script>' }), at, yes).join(), /inline script/)
-  assert.match(pageProblems(page().replace(`${base}theme.js`, `${base}t.js`), at, yes).join(), /theme\.js 0 times/)
-  assert.match(pageProblems(page({ root: '' }), at, yes).join(), /nothing rendered/)
-  assert.match(pageProblems(page(), { base, path: `${base}skills/` }, yes).join(), /canonical address/)
-  assert.match(pageProblems(page(), at, (path) => !path.endsWith('og.png')).join(), /share picture/)
+test("and so does one that isn't in the build", () => {
+  const all = (...gone) => (path) => !gone.some((name) => path.endsWith(name))
+  assert.match(problem(page({ root: `<img srcset="${base}a.webp 640w, ${base}b.webp 800w">` }), all('b.webp')), /^loads \/skills\/demo\/b\.webp, which isn't/)
+  assert.match(problem(page({ root: `<a href="${base}gone/#x">x</a>` }), all('gone/')), /links to .*gone\//)
+  assert.match(problem(page(), all('og.png')), /share picture/)
 })
-test('a stylesheet may load what is beside it or under the path, and nothing else', () => {
-  assert.deepEqual(cssProblems(`a{b:url(x.png)}a{b:url('${base}fonts/x.woff2')}a{b:url(data:image/png;base64,x)}a{b:url(#id)}`, base), [])
-  assert.equal(cssProblems('a{b:url("/fonts/x.woff2")}a{b:url(https://x.com/y)}', base).length, 2)
+test("a page the browser couldn't start, or would start as another, fails", () => {
+  assert.match(problem(page({ body: '<script>1</script>' })), /inline script/)
+  assert.match(problem(page({ root: '' })), /nothing rendered/)
+  assert.match(problem(page().replace(/<script type="module".*?<\/script>/, '')), /no script of its own/)
+  assert.match(problem(page().replace('data-page="home"', 'data-page="skills"')), /data-page="skills">, expected "home"/)
+  assert.match(problem(page().replace('theme.js"', 'theme.js" defer')), /plain blocking script/)
+  assert.match(problem(page().replace('analytics.js', 'a.js')), /doesn't load analytics/)
+  assert.match(problem(page().replace(/<link rel="canonical"[^>]*>/, '')), /canonical address/)
+})
+test('a stylesheet may load what is beside it or in the build under the path, and nothing else', () => {
+  assert.deepEqual(cssProblems(`a{b:url(x.png)}a{b:url('${base}fonts/x.woff2')}a{b:url(data:image/png;base64,x)}a{b:url(#id)}`, base, yes), [])
+  assert.equal(cssProblems('@import "https://x.com/z.css";a{b:url("/fonts/x.woff2")}a{b:url(https://x.com/y)}', base, yes).length, 3)
+  assert.match(cssProblems(`a{b:url(${base}nope.png)}`, base, () => false).join(), /isn't in the build/)
 })
 
 const header = (key, value) => ({ key, value })
-test('the hosting config needs the security headers, and a CSP without inline scripts', () => {
-  const good = [
-    header('Content-Security-Policy', "script-src 'self'"),
-    header('X-Content-Type-Options', 'nosniff'),
-    header('Referrer-Policy', 'strict-origin'),
-    header('Strict-Transport-Security', 'max-age=1'),
-  ]
-  const hosting = (headers, source = '/(.*)') => hostingProblems({ outputDirectory: 'dist', headers: [{ source, headers }] }, { base })
-  assert.deepEqual(hosting(good), [])
-  assert.equal(hosting(good, '/elsewhere/(.*)').length, 4)
-  assert.match(hosting([header('Content-Security-Policy', "script-src 'self' 'unsafe-inline'"), ...good.slice(1)]).join(), /inline scripts/)
+test('every page needs the security headers, and a CSP that keeps scripts to the site', () => {
+  const rest = [header('X-Content-Type-Options', 'nosniff'), header('Referrer-Policy', 'strict-origin'), header('Strict-Transport-Security', 'max-age=1')]
+  const hosting = (csp, source = '/(.*)') =>
+    hostingProblems({ outputDirectory: 'dist', headers: [{ source, headers: [header('Content-Security-Policy', csp), ...rest] }] }, pages)
+  assert.deepEqual(hosting("script-src 'self'"), [])
+  assert.deepEqual(hosting("default-src 'self'; style-src 'self' 'unsafe-inline'"), [])
+  assert.equal(hosting("script-src 'self'", base).length, 4)
+  for (const loose of ["script-src 'self' 'unsafe-inline'", "default-src * 'unsafe-inline'", 'script-src https:']) assert.equal(hosting(loose).length, 2, loose)
+  assert.match(hosting("img-src 'self'").join(), /no Content-Security-Policy with a script-src/)
 })
 
 test('markup goes in the empty root as it is', () => {
@@ -80,6 +88,7 @@ test('a page whose CSP blocks style attributes may not carry one', () => {
   const blocks = [{ source: '/(.*)', headers: [header('Content-Security-Policy', "style-src 'self'")] }]
   assert.equal(strictStyles(blocks, base), true)
   assert.equal(strictStyles([], base), false)
+  assert.equal(strictStyles([{ source: '/(.*)', headers: [header('Content-Security-Policy', "default-src 'self'")] }], base), true)
   assert.throws(() => fillRoot('<div id="root"></div>', '<p style="top:0">x</p>', { strict: true }), /style attribute/)
 })
 test('the overview is an application, and the other pages part of it', () => {

@@ -33,9 +33,9 @@ export function useTheme() {
 
   // Follow the device until the visitor makes an explicit choice.
   useEffect(() => {
-    if (read()) return undefined
     const media = window.matchMedia('(prefers-color-scheme: light)')
-    const onChange = (event) => apply(event.matches ? 'light' : 'dark')
+    // Asked again on each change: the choice may have been made since.
+    const onChange = (event) => read() ?? apply(event.matches ? 'light' : 'dark')
     media.addEventListener('change', onChange)
     return () => media.removeEventListener('change', onChange)
   }, [])

@@ -7,16 +7,17 @@ It's built for those sites, not as a general tool. You're welcome to read it or 
 ## What's in it
 
 - **Components** (`components/`, imported from `site-kit`): starting a page, the theme switch, the phone menu, command panels with a Copy button, looping videos, the tip button and the "Also by Matt" links. They carry no look of their own; each site passes its class names.
+- **Dev server** (`site-kit dev`).
 - **Build** (`site-kit build`): Vite, then every page's markup rendered into its HTML, with JSON-LD, license notices and a check that the finished site loads nothing from outside its own path.
 - **Fonts** (`site-kit fonts`): copies the latin files from `@fontsource` packages and writes `src/fonts.css`.
-- **Browser checks** (`site-kit verify`): axe in both themes on a phone and a desktop, 320 px reflow, console errors, stray requests, the menu, the theme switch and the Copy button.
+- **Browser checks** (`site-kit verify`): axe in both themes on a phone and a desktop, 320 px reflow, console errors, stray requests, the menu, the theme switch and the Copy button. `CHROME_PATH` uses an installed Chrome, and `VERIFY_PORT` picks the port.
 
 ## A site
 
 ```
 site/
-  site.config.js    slug, title, description, repo, fonts, and stars or vite if needed
-  vercel.json       headers and "outputDirectory": "dist"
+  site.config.js    slug, title, description, repo and fonts (see below)
+  vercel.json       "outputDirectory": "dist", and the security headers on every page
   index.html        one HTML file per page, with its own head and data-page
   skills/index.html
   public/           served as it is
@@ -25,6 +26,14 @@ site/
   src/main.jsx      bootSkillSite(slug, pages, PAGE_COMPONENTS)
   verify.js         optional: the site's own browser checks
 ```
+
+`site.config.js` can also have:
+
+- `stars: { min: 10 }`: writes the repo's star count to `src/stars.json` at build time, once it reaches `min`. Leave that file out of git. The build uses `GITHUB_TOKEN` if it's set.
+- `themes: ['dark']`: for a site with one theme. The checks then skip the theme switch.
+- `vite`: merged into the Vite config.
+
+The build fails if `vercel.json` leaves any page without a Content-Security-Policy that keeps scripts to the site's own, or without `X-Content-Type-Options`, `Referrer-Policy` or `Strict-Transport-Security`.
 
 Install it at a tag, so a site changes only when its repo says so:
 

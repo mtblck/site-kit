@@ -6,7 +6,7 @@
  * switch or copy button not doing its job.
  *
  * A site adds its own with a verify.js beside site.config.js, whose default
- * export is called with { browser, base, site, ok, fail }. Set CHROME_PATH to
+ * export is called with { newContext, base, site, ok, skip, fail }. Set CHROME_PATH to
  * use an installed Chrome, and VERIFY_PORT to pick the port.
  */
 import { existsSync } from 'node:fs'
@@ -79,13 +79,14 @@ export async function verify(site) {
   const fails = []
   const fail = (message) => fails.push(message)
   const ok = (message) => console.log(`  ok  ${message}`)
+  const skip = (message) => console.log(`  --  ${message}`)
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
   const newContext = async (options) => {
     const context = await browser.newContext(options)
     await watch(context, site, base, fail)
     return context
   }
-  const kit = { browser, newContext, base, site, ok, fail }
+  const kit = { browser, newContext, base, site, ok, skip, fail }
   try {
     for (const theme of site.themes ?? ['dark', 'light']) await Promise.all(Object.keys(SIZES).map((size) => audit(kit, theme, size)))
     await reflow(kit)

@@ -1,68 +1,102 @@
 /**
  * Checks a finished site before it ships. The portfolio serves it under
  * /skills/<slug>/ through a rewrite, so a file asked for anywhere else on
- * mattblack.space is the portfolio's to answer, and it doesn't have it.
+ * mattblack.space is the portfolio's to answer, and it doesn't have it. A
+ * Vercel deploy runs only the build, so what would break a page has to fail here.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { cspFor, headersFor } from './headers.js'
 import { metaOf } from './html.js'
 import { ORIGIN } from './site.js'
 
-/** The addresses in a page's src, href and poster attributes. The canonical link names the page rather than loading anything. */
-const addresses = (html) =>
-  [...html.matchAll(/<(\w+)\b([^>]*)>/g)]
-    .filter(([, , rest]) => !/\brel="canonical"/.test(rest))
-    .flatMap(([, tag, rest]) => [...rest.matchAll(/\s(?:src|href|poster)="([^"]*)"/g)].map(([, url]) => ({ tag, url })))
+const unquote = (text) => text.replace(/&quot;|&#x27;|&#39;/g, "'").replace(/&amp;/g, '&')
 
-const SCRIPTS = ['theme.js', 'analytics.js']
+/** The files a stylesheet, or a style attribute, loads. */
+const cssFiles = (css) => [
+  ...[...css.matchAll(/url\(\s*['"]?([^'")]+)/g)].map(([, url]) => url),
+  ...[...css.matchAll(/@import\s*['"]([^'"]+)/g)].map(([, url]) => url),
+]
+
+/** The files a page loads, and where it links to. The canonical link names the page rather than loading anything. */
+function addresses(html) {
+  const loads = []
+  const links = []
+  for (const [, tag, rest] of html.matchAll(/<(\w+)\b([^>]*)>/g)) {
+    if (/\brel="canonical"/.test(rest)) continue
+    for (const [, name, value] of rest.matchAll(/\s([\w-]+)="([^"]*)"/g)) {
+      const attribute = name.toLowerCase()
+      if (tag === 'a' && attribute === 'href') links.push(value)
+      else if (['src', 'href', 'poster'].includes(attribute)) loads.push(value)
+      else if (['srcset', 'imagesrcset'].includes(attribute)) loads.push(...value.split(/,\s+/).map((item) => item.trim().split(/\s/)[0]))
+      else if (attribute === 'style') loads.push(...cssFiles(unquote(value)))
+    }
+  }
+  return { loads: loads.filter((url) => !/^(data:|#)/.test(url)), links }
+}
+
+/** One message for each file that isn't under the site's path, or isn't in the build. */
+const fileProblems = (urls, base, exists) =>
+  urls.flatMap((url) => {
+    const file = url.split(/[?#]/)[0]
+    if (!file.startsWith(base)) return [`loads ${url} from outside ${base}`]
+    return exists(file) ? [] : [`loads ${file}, which isn't in the build`]
+  })
+
 const DATA = /\btype="application\/(?:ld\+)?json"/
 
 /** What's wrong with one built page. `exists` says whether a path under the site's base is in dist/. */
-export function pageProblems(html, { base, path }, exists) {
-  const problems = []
-  for (const tag of html.match(/<script\b[^>]*>/g) ?? [])
-    if (!/\bsrc=/.test(tag) && !DATA.test(tag)) problems.push(`has an inline script, which the CSP blocks: ${tag}`)
-
-  for (const { tag, url } of addresses(html)) {
-    const file = url.split(/[?#]/)[0]
-    if (file.startsWith(base)) {
-      if (!exists(file)) problems.push(`points to ${file}, which isn't in the build`)
-    } else if (tag !== 'a' && !url.startsWith('data:')) problems.push(`loads ${url} from outside ${base}`)
+export function pageProblems(html, { base, key, path }, exists) {
+  const { loads, links } = addresses(html)
+  const problems = fileProblems(loads, base, exists)
+  for (const link of links) {
+    const page = link.split(/[?#]/)[0]
+    if (page.startsWith(base) && !exists(page)) problems.push(`links to ${page}, which isn't in the build`)
   }
+
+  const scripts = html.match(/<script\b[^>]*>/g) ?? []
+  for (const tag of scripts) if (!/\bsrc=/.test(tag) && !DATA.test(tag)) problems.push(`has an inline script, which the CSP blocks: ${tag}`)
+  // The theme has to be set before first paint, so its script can't wait for anything.
+  if (scripts.filter((tag) => tag === `<script src="${base}theme.js">`).length !== 1) problems.push('needs theme.js once, as a plain blocking script')
+  const analytics = scripts.findIndex((tag) => tag.includes(`src="${base}analytics.js"`))
+  const app = scripts.findIndex((tag) => /\btype="module"/.test(tag))
+  if (analytics === -1) problems.push("doesn't load analytics.js")
+  if (app === -1) problems.push('has no script of its own')
+  else if (app < analytics) problems.push("loads analytics.js after the page's own script")
+
+  // The browser picks the page to show by this, and the build rendered it by its key.
+  const shown = html.match(/<body\b[^>]*\bdata-page="([^"]*)"/)?.[1]
+  if (shown !== key) problems.push(`has <body data-page="${shown ?? ''}">, expected "${key}"`)
+  if (html.includes('<div id="root"></div>')) problems.push('has nothing rendered in it')
 
   const meta = metaOf(html)
   if (meta.url !== ORIGIN + path) problems.push(`has the canonical address ${meta.url}, expected ${ORIGIN}${path}`)
   if (!meta.title || !meta.description) problems.push('has no title or description')
   const image = meta.image?.replace(ORIGIN, '')
   if (!image?.startsWith(base) || !exists(image)) problems.push(`has a share picture that isn't in the build: ${meta.image}`)
-
-  for (const script of SCRIPTS) {
-    const count = html.split(`src="${base}${script}"`).length - 1
-    if (count !== 1) problems.push(`loads ${script} ${count} times, expected once`)
-  }
-  const app = html.search(/<script\b[^>]*\btype="module"/)
-  if (app !== -1 && app < html.indexOf(`${base}analytics.js`)) problems.push("loads analytics.js after the page's own script")
-  if (html.includes('<div id="root"></div>')) problems.push('has nothing rendered in it')
   return problems
 }
 
-/** Files a stylesheet loads from outside the site. */
-export const cssProblems = (css, base) =>
-  [...css.matchAll(/url\(\s*['"]?([^'")]+)/g)]
-    .map(([, url]) => url)
-    // An address with no scheme and no leading slash is beside the stylesheet; #id and data: load nothing.
-    .filter((url) => /^(?:\/|https?:)/.test(url) && !url.startsWith(base))
-    .map((url) => `loads ${url} from outside ${base}`)
+/** Files a stylesheet loads that won't be there. One with no scheme or leading slash is beside the stylesheet. */
+export const cssProblems = (css, base, exists) =>
+  fileProblems(
+    cssFiles(css).filter((url) => /^(?:\/|https?:)/.test(url)),
+    base,
+    exists,
+  )
 
-/** What's missing from the site's vercel.json. */
-export function hostingProblems(config, site) {
-  const problems = []
-  const blocks = (path) => (config.headers ?? []).filter((b) => new RegExp(`^${b.source}$`).test(path)).flatMap((b) => b.headers)
-  const headers = Object.fromEntries(blocks(site.base).map((h) => [h.key.toLowerCase(), h.value]))
-  for (const key of ['content-security-policy', 'x-content-type-options', 'referrer-policy', 'strict-transport-security'])
-    if (!headers[key]) problems.push(`vercel.json sends no ${key} on ${site.base}`)
-  if (/script-src[^;]*'unsafe-/.test(headers['content-security-policy'] ?? '')) problems.push('the CSP allows inline scripts')
-  if (config.outputDirectory !== 'dist') problems.push('vercel.json needs "outputDirectory": "dist"')
+const NEEDED = ['x-content-type-options', 'referrer-policy', 'strict-transport-security']
+
+/** What's missing from the site's vercel.json, on any of its pages. */
+export function hostingProblems(config, pages) {
+  const problems = config.outputDirectory === 'dist' ? [] : ['vercel.json needs "outputDirectory": "dist"']
+  for (const { path } of pages) {
+    const headers = headersFor(config.headers, path)
+    for (const key of NEEDED) if (!headers[key]) problems.push(`vercel.json sends no ${key} on ${path}`)
+    const scripts = cspFor(config.headers, path, 'script-src')
+    if (!scripts) problems.push(`vercel.json sends no Content-Security-Policy with a script-src on ${path}`)
+    else if (/'unsafe-|\*|\bhttps?:(\s|$)/.test(scripts)) problems.push(`the CSP on ${path} lets in more than the site's own scripts: ${scripts}`)
+  }
   return problems
 }
 
@@ -71,14 +105,15 @@ export function checkSite(site) {
     const file = join(site.dist, decodeURIComponent(path))
     return existsSync(path.endsWith('/') ? join(file, 'index.html') : file)
   }
-  const files = readdirSync(site.out, { recursive: true }).map(String)
+  const read = (file) => readFileSync(join(site.out, file), 'utf8')
+  const styles = readdirSync(site.out, { recursive: true })
+    .map(String)
+    .filter((file) => file.endsWith('.css'))
   const problems = [
-    ...site.pages.flatMap(({ file, path }) =>
-      pageProblems(readFileSync(join(site.out, file), 'utf8'), { base: site.base, path }, inDist).map((p) => `${file} ${p}`),
-    ),
-    ...files.filter((f) => f.endsWith('.css')).flatMap((f) => cssProblems(readFileSync(join(site.out, f), 'utf8'), site.base).map((p) => `${f} ${p}`)),
-    ...hostingProblems(JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')), site),
+    ...site.pages.flatMap((page) => pageProblems(read(page.file), { ...page, base: site.base }, inDist).map((p) => `${page.file} ${p}`)),
+    ...styles.flatMap((file) => cssProblems(read(file), site.base, inDist).map((p) => `${file} ${p}`)),
+    ...hostingProblems(JSON.parse(readFileSync(join(site.root, 'vercel.json'), 'utf8')), site.pages),
   ]
   if (problems.length) throw new Error(problems.join('\n  '))
-  console.log(`  Checked ${site.pages.length} pages: every file they load is under ${site.base}.`)
+  console.log(`  Checked ${site.pages.length} pages: every file they load is in the build, under ${site.base}.`)
 }

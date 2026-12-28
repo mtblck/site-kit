@@ -1,4 +1,5 @@
 /** How build/build.js puts a page together: its markup and its JSON-LD. Strings in, strings out. */
+import { cspFor } from './headers.js'
 import { AUTHOR, ORIGIN } from './site.js'
 
 const EMPTY_ROOT = '<div id="root"></div>'
@@ -10,12 +11,9 @@ const jsonLdTag = (data) =>
 // A page whose CSP has no 'unsafe-inline' in style-src can't carry
 // style attributes: the browser drops them, and hydration doesn't put them back.
 // So any on such a page fails the build.
-export const strictStyles = (headerBlocks, url) => {
-  const csp = headerBlocks
-    .filter((block) => new RegExp(`^${block.source}$`).test(url))
-    .flatMap((block) => block.headers)
-    .findLast((header) => header.key.toLowerCase() === 'content-security-policy')?.value
-  return /style-src(?![^;]*'unsafe-inline')/.test(csp ?? '')
+export function strictStyles(headerBlocks, url) {
+  const styles = cspFor(headerBlocks, url, 'style-src')
+  return styles !== undefined && !styles.includes("'unsafe-inline'")
 }
 
 /** A built page with its markup in the empty root. `strict` pages may carry no style attribute (strictStyles). */

@@ -25,6 +25,7 @@ export function boot(app, { asBuilt = true } = {}) {
  */
 export function bootSkillSite(slug, pages, components) {
   startCounting(slug, { base: `/skills/${slug}/`, routes: pages.map((p) => p.path) })
-  const Page = components[document.body.dataset.page] ?? components.home
+  const Page = components[document.body.dataset.page]
+  if (!Page) throw new Error(`no component for <body data-page="${document.body.dataset.page}">`)
   boot(<Page />)
 }

@@ -1,12 +1,12 @@
 /** Checks on the parts the kit gives every site. A site without the part is passed over, and says so. */
 
 /** The phone menu closes on Escape, on a tap outside and when focus leaves. */
-export async function menuCloses({ newContext, base, site, ok, fail }) {
+export async function menuCloses({ newContext, base, site, ok, skip, fail }) {
   const context = await newContext({ viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto(base + site.base, { waitUntil: 'networkidle' })
   const button = page.locator('header details > summary:visible')
-  if (!(await button.count())) ok('no phone menu to check')
+  if (!(await button.count())) skip('no phone menu to check')
   else {
     const problems = []
     const open = () => button.evaluate((summary) => summary.parentElement.open)
@@ -29,7 +29,7 @@ export async function menuCloses({ newContext, base, site, ok, fail }) {
 }
 
 /** A copy the browser refuses shows on the button. */
-export async function copyFails({ newContext, base, site, ok, fail }) {
+export async function copyFails({ newContext, base, site, ok, skip, fail }) {
   const context = await newContext({ viewport: { width: 1280, height: 800 } })
   await context.addInitScript(() =>
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } }),
@@ -45,7 +45,7 @@ export async function copyFails({ newContext, base, site, ok, fail }) {
     word = await handle.textContent()
     break
   }
-  if (word === null) ok('no copy button to check')
+  if (word === null) skip('no Copy button to check')
   else if (word === 'Copy failed') ok('a copy that fails says so')
   else fail(`after a failed copy the button says "${word}"`)
   await context.close()

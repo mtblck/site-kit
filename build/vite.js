@@ -15,6 +15,7 @@ const SCRIPTS = ['theme.js', 'analytics.js']
  * here so a new page can't miss them.
  */
 function pageScripts(site) {
+  let building = false
   return {
     name: 'site-kit-scripts',
     transformIndexHtml: () => [
@@ -28,8 +29,12 @@ function pageScripts(site) {
           res.end(readFileSync(join(ASSETS, file)))
         })
     },
+    configResolved(config) {
+      building = config.command === 'build'
+    },
     closeBundle() {
-      if (this.environment?.config.consumer === 'server') return
+      // It also runs when the dev server stops, which has nothing to write.
+      if (!building) return
       mkdirSync(site.out, { recursive: true })
       for (const file of SCRIPTS) copyFileSync(join(ASSETS, file), join(site.out, file))
     },

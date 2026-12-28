@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
+import { headersFor } from '../build/headers.js'
 
 const TYPES = {
   '.html': 'text/html',
@@ -24,7 +25,7 @@ export function serve(site) {
     const path = normalize(decodeURIComponent(req.url.split('?')[0]))
     const folder = join(site.dist, path, 'index.html')
     const file = existsSync(folder) ? folder : join(site.dist, path)
-    for (const block of blocks) if (new RegExp(`^${block.source}$`).test(path)) for (const h of block.headers) res.setHeader(h.key, h.value)
+    for (const [key, value] of Object.entries(headersFor(blocks, path))) res.setHeader(key, value)
     if (!extname(file) || !existsSync(file)) {
       res.statusCode = 404
       return res.end('Not found')
