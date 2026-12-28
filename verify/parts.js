@@ -40,7 +40,7 @@ export async function missingPage({ newContext, base, site, ok, fail }) {
   await context.close()
 }
 
-/** A copy the browser refuses shows on the button. */
+/** A copy the browser refuses shows on the button, or in the status line beside it. */
 export async function copyFails({ newContext, base, site, ok, skip, fail }) {
   const context = await newContext({ viewport: { width: 1280, height: 800 } })
   await context.addInitScript(() =>
@@ -54,12 +54,12 @@ export async function copyFails({ newContext, base, site, ok, skip, fail }) {
     if (!(await button.count())) continue
     const handle = await button.elementHandle()
     await handle.click()
-    word = await handle.textContent()
+    word = await handle.evaluate((el) => el.parentElement.textContent)
     break
   }
   if (word === null) skip('no Copy button to check')
-  else if (word === 'Copy failed') ok('a copy that fails says so')
-  else fail(`after a failed copy the button says "${word}"`)
+  else if (word.includes('Copy failed')) ok('a copy that fails says so')
+  else fail("a copy that fails doesn't say so")
   await context.close()
 }
 
@@ -75,5 +75,82 @@ export async function themeSwitches({ newContext, base, site, ok, fail }) {
   await page.goto(base + site.pages.at(-1).path, { waitUntil: 'networkidle' })
   if ((await theme()) === 'light') ok('the theme follows the device, then the choice, on every page')
   else fail("the chosen theme isn't kept on the next page")
+  await context.close()
+}
+
+/** The first page with `selector` on it, or null. */
+async function pageWith(selector, context, { base, site }) {
+  const page = await context.newPage()
+  for (const { path } of site.pages) {
+    await page.goto(base + path, { waitUntil: 'networkidle' })
+    if (await page.locator(selector).count()) return page
+  }
+  return null
+}
+
+/** A loop plays while it's on screen, keeps to its button, and with reduced motion waits to be asked. */
+export async function loopPlays(kit) {
+  const { newContext, ok, skip, fail } = kit
+  const selector = 'figure:has(> video[loop])'
+  const problems = []
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const still = reducedMotion === 'reduce'
+    const context = await newContext({ viewport: { width: 1280, height: 800 }, reducedMotion })
+    const page = await pageWith(selector, context, kit)
+    // Playwright's own Chromium has no H.264; Chrome does.
+    const plays = page && (await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')))
+    if (!plays) {
+      skip(page ? "this browser can't play MP4s, so the loop isn't checked; set CHROME_PATH to a Chrome" : 'no loop to check')
+      await context.close()
+      return
+    }
+    const when = still ? ' with reduced motion' : ''
+    const figure = page.locator(selector).first()
+    const paused = () => figure.locator('video').evaluate((video) => video.paused)
+    const away = async () => {
+      await page.evaluate(() => {
+        const top = document.querySelector('figure:has(> video[loop])').getBoundingClientRect().top + scrollY
+        scrollTo(0, top > innerHeight ? 0 : document.body.scrollHeight)
+      })
+      await page.waitForTimeout(400)
+    }
+    const back = async () => {
+      await figure.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(700)
+    }
+    await back()
+    if ((await paused()) !== still) problems.push(still ? 'plays by itself with reduced motion' : "doesn't play on screen")
+    if (!still) {
+      await away()
+      if (!(await paused())) problems.push('keeps playing off screen')
+      await back()
+    }
+    await figure.getByRole('button', { name: still ? 'Play the loop' : 'Pause the loop' }).click()
+    await away()
+    await back()
+    if ((await paused()) === still) problems.push(`forgets its button${when}`)
+    await context.close()
+  }
+  if (problems.length) fail(`the loop ${problems.join(', ')}`)
+  else ok('a loop plays on screen, keeps to its button, and waits with reduced motion')
+}
+
+/** The tip button opens its menu, with both links. */
+export async function tipButtonOpens({ newContext, base, site, ok, skip, fail }) {
+  const context = await newContext({ viewport: { width: 1280, height: 800 } })
+  const page = await context.newPage()
+  await page.goto(base + site.base, { waitUntil: 'networkidle' })
+  const button = page.getByRole('button', { name: 'Support' })
+  // A site that has the button gives its repo's stars to the menu.
+  if (!site.stars) skip('no tip button to check')
+  else if (!(await button.count())) fail('the overview has no tip button, though site.config.js has `stars`')
+  else {
+    await button.click()
+    const missing = []
+    for (const href of ['https://ko-fi.com/mtblck', `https://github.com/${site.repo}`])
+      if (!(await page.locator(`[popover] a[href="${href}"]:visible`).count())) missing.push(href)
+    if (missing.length) fail(`the tip menu has no link to ${missing.join(' or ')}`)
+    else ok('the tip button opens with both links')
+  }
   await context.close()
 }

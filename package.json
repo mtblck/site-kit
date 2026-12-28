@@ -1,6 +1,6 @@
 {
   "name": "site-kit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "What Matt Black's skill sites share: page start, menus, tip button, theme, build steps and browser checks",
   "license": "MIT",
@@ -12,6 +12,7 @@
     ".": "./index.js",
     "./eslint": "./eslint.js",
     "./verify": "./verify/index.js",
+    "./tipjar.css": "./components/tipjar.css",
     "./sites.json": "./sites.json",
     "./package.json": "./package.json"
   },

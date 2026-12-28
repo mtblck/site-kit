@@ -2,7 +2,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build } from 'vite'
+import { build, minifySync } from 'vite'
 import { checkSite } from './check.js'
 import { NOT_FOUND, fillRoot, notFoundPage, pageJsonLd, strictStyles, withJsonLd } from './html.js'
 import { buildLicenses } from './licenses.js'
@@ -13,9 +13,22 @@ export async function buildSite(site) {
   await buildStars(site)
   rmSync(site.dist, { recursive: true, force: true })
   const result = await build(clientConfig(site))
+  minifyPublic(site)
   await prerender(site)
   buildLicenses(site, [result].flat().flatMap(({ output }) => output.flatMap((chunk) => chunk.moduleIds ?? [])))
   checkSite(site)
+}
+
+/** Shortens the config's `minify` scripts, which Vite copies from public/ as they are. */
+function minifyPublic(site) {
+  for (const name of site.minify ?? []) {
+    const file = join(site.out, name)
+    const source = readFileSync(file, 'utf8')
+    const { code, errors } = minifySync(name, source)
+    if (errors.length) throw new Error(`${name}: ${errors.map((e) => e.message).join('; ')}`)
+    writeFileSync(file, code)
+    console.log(`  Minified ${name}: ${source.length} to ${code.length} characters.`)
+  }
 }
 
 async function prerender(site) {

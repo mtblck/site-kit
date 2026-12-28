@@ -4,5 +4,6 @@ export default {
   title: 'Demo',
   description: 'A demo.',
   repo: 'mtblck/demo',
+  minify: ['drawing.js'],
   fonts: [{ pkg: '@fontsource/ibm-plex-mono', css: '400.css' }],
 }
