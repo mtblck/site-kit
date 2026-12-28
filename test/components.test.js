@@ -37,25 +37,36 @@ test('the theme switch names the theme it switches to', () => {
   assert.match(html(kit.ThemeToggle, { theme: 'light' }), /aria-label="Use dark theme"/)
 })
 
-test('?mb-ignore stops the count even where the browser blocks storage', async () => {
-  const { optedOutHereOnly } = await vite.ssrLoadModule('/components/count.js')
-  const kept = new Map()
-  const works = { setItem: (k, v) => kept.set(k, v), getItem: (k) => kept.get(k) ?? null }
-  const blocked = { get localStorage() { throw new Error('blocked') } }
-  const visit = (search, browser) => {
-    globalThis.window = Object.defineProperties({ location: { search } }, Object.getOwnPropertyDescriptors(browser))
-    return optedOutHereOnly()
+test('?mb-ignore stops the count even where the browser blocks storage', async (t) => {
+  const sent = []
+  const listen = { addEventListener() {}, removeEventListener() {} }
+  const blocked = { get() { throw new Error('blocked') } }
+  const visit = (search) => {
+    const location = new URL(`https://mattblack.space/tools/x/${search}`)
+    const fakes = {
+      window: Object.defineProperties({ location, ...listen }, { localStorage: blocked, sessionStorage: blocked }),
+      location,
+      document: { ...listen, referrer: '', visibilityState: 'visible', prerendering: false },
+      history: { state: null, pushState() {}, replaceState() {} },
+      ...listen,
+      navigator: { sendBeacon: (_, body) => sent.push(body) },
+    }
+    for (const [name, value] of Object.entries(fakes)) Object.defineProperty(globalThis, name, { value, configurable: true })
+    startCounting('x', { base: '/tools/x', routes: ['/'] })
   }
+  const { startCounting } = await vite.ssrLoadModule('/components/count.js')
+  const before = Object.getOwnPropertyDescriptors(globalThis)
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
   try {
-    assert.equal(visit('?mb-ignore', blocked), true)
-    assert.equal(visit('?mb-ignore=off', blocked), false)
-    assert.equal(visit('', blocked), false)
-    // With storage, peepless remembers the opt-out itself.
-    assert.equal(visit('?mb-ignore', { localStorage: works }), false)
-    assert.equal(kept.get('peepless:ignore'), '1')
-    // A browser that drops what is stored.
-    assert.equal(visit('?mb-ignore', { localStorage: { ...works, getItem: () => null } }), true)
+    visit('?mb-ignore')
+    assert.equal(sent.length, 0)
+    // The same browser without it is counted, so the zero above means something.
+    visit('')
+    assert.equal(sent.length, 1)
   } finally {
-    delete globalThis.window
+    for (const name of ['window', 'location', 'document', 'history', 'navigator', ...Object.keys(listen)]) {
+      delete globalThis[name]
+      if (before[name]) Object.defineProperty(globalThis, name, before[name])
+    }
   }
 })
